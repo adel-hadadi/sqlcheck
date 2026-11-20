@@ -1,0 +1,12 @@
+# Local build artifacts
+/sqlcheck
+*.test
+
+# IDE and editor settings
+/.idea/
+/.vscode/
+*~
+*.swp
+
+# Environment variables
+.env
