@@ -33,6 +33,16 @@ var Analyzer = &analysis.Analyzer{
 // Analyser is an alias for Analyzer for backwards compatibility.
 var Analyser = Analyzer
 
+var (
+	flagPerformance        bool
+	flagPerformanceMinUses int
+)
+
+func init() {
+	Analyzer.Flags.BoolVar(&flagPerformance, "performance", false, "analyze queries and schema for performance optimizations")
+	Analyzer.Flags.IntVar(&flagPerformanceMinUses, "performance-min-uses", 1, "minimum WHERE/JOIN/ORDER BY uses before suggesting a missing index")
+}
+
 // method name -> index of the query argument
 var queryMethods = map[string]int{
 	"Query":           0,
@@ -67,6 +77,11 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}()
 
+	var perf *perfAnalyzer
+	if flagPerformance {
+		perf = newPerfAnalyzer(flagPerformanceMinUses)
+	}
+
 	insp := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 	insp.Preorder([]ast.Node{(*ast.CallExpr)(nil)}, func(n ast.Node) {
 		call := n.(*ast.CallExpr)
@@ -98,13 +113,20 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		// Prepare/PrepareContext take no arguments, and db.Query(q, args...) is unknowable.
-		if call.Ellipsis.IsValid() || sel.Sel.Name == "Prepare" || sel.Sel.Name == "PrepareContext" {
-			return
+		if !call.Ellipsis.IsValid() && sel.Sel.Name != "Prepare" && sel.Sel.Name != "PrepareContext" {
+			if got := len(call.Args) - qIdx - 1; got != nParams {
+				pass.Reportf(call.Pos(), "query expects %d arguments, got %d", nParams, got)
+			}
 		}
-		if got := len(call.Args) - qIdx - 1; got != nParams {
-			pass.Reportf(call.Pos(), "query expects %d arguments, got %d", nParams, got)
+
+		if perf != nil {
+			perf.analyzeQuery(pass, conn, call.Args[qIdx].Pos(), sel.Sel.Name, query, nParams)
 		}
 	})
+
+	if perf != nil {
+		perf.reportSummary(pass)
+	}
 
 	return nil, nil
 }

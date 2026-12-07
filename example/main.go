@@ -107,3 +107,15 @@ func invalidQueriesDemonstration(ctx context.Context, db *sql.DB) {
 	// sqlcheck error: "query expects 1 arguments, got 2"
 	_ = db.QueryRowContext(ctx, "SELECT id, name FROM users WHERE id = $1", 1, "unexpected_second_arg")
 }
+
+// performanceQueriesDemonstration contains examples of queries that `sqlcheck --performance` flags.
+func performanceQueriesDemonstration(ctx context.Context, db *sql.DB) {
+	// 1. SELECT * and missing LIMIT on QueryContext
+	_, _ = db.QueryContext(ctx, "SELECT * FROM users")
+
+	// 2. Non-sargable LOWER() on column in WHERE + unindexed column lookup
+	_, _ = db.QueryContext(ctx, "SELECT id, name FROM users WHERE LOWER(name) = $1 LIMIT 10", "alice")
+
+	// 3. Leading-wildcard LIKE pattern prevents B-tree index usage
+	_, _ = db.QueryContext(ctx, "SELECT id, email FROM users WHERE email LIKE '%@example.com' LIMIT 10")
+}
