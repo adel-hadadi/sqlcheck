@@ -14,6 +14,7 @@ It catches syntax errors, non-existent tables or columns, type mismatches, and i
 - **Seamless `database/sql` Support**: Recognizes calls on `*sql.DB`, `*sql.Tx`, `*sql.Conn`, and `*sql.Stmt`.
 - **Standard Go Analysis Framework**: Built on `golang.org/x/tools/go/analysis`, compatible with `go vet`, standalone runners, and custom multicheckers.
 - **Flexible Environment Configuration**: Automatically discovers `DATABASE_URL` from environment variables or walks up parent directories looking for a `.env` file.
+- **Performance Optimization (`--performance`)**: Opt-in mode that inspects queries, execution plans (`EXPLAIN`), indexes, and column types to suggest actionable optimizations.
 
 ---
 
@@ -82,7 +83,33 @@ You can run `sqlcheck` as an external vet tool:
 go vet -vettool=$(which sqlcheck) ./...
 ```
 
-### 3. As a Go Analysis Library
+### 3. Performance Optimization Mode (`--performance`)
+
+Pass `--performance` (or `-performance`) to enable query and schema optimization checks alongside normal validation:
+
+```bash
+DATABASE_URL="postgres://user:password@localhost:5432/mydb?sslmode=disable" sqlcheck --performance ./...
+```
+
+You can also set `-performance-min-uses` (default `1`) to require a minimum number of `WHERE`/`JOIN`/`ORDER BY` occurrences in a package before suggesting a `CREATE INDEX`:
+
+```bash
+sqlcheck --performance --performance-min-uses=2 ./...
+```
+
+With `go vet`:
+
+```bash
+go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...
+```
+
+Performance checks include:
+- **Missing Index Suggestions**: Tracks columns used in `WHERE`, `JOIN ... ON`, and `ORDER BY`, checks `pg_index` (respecting composite B-tree leftmost-prefix and partial-index rules), and suggests `CREATE INDEX` statements ranked by usage frequency.
+- **Column Type Recommendations**: Flags suboptimal PostgreSQL types on referenced tables (e.g., `char(n)`/`varchar(n)` -> `TEXT`, `timestamp` -> `TIMESTAMPTZ`, `json` -> `JSONB`, `money`/monetary `float` -> `NUMERIC`, `int4` primary key `id` -> `BIGINT`).
+- **Query Anti-Patterns**: Flags `SELECT *`, leading-wildcard `LIKE '%...'`/`ILIKE '%...'`, non-sargable functions/casts on columns in `WHERE` (e.g., `LOWER(email)`), and unbounded `SELECT` queries missing `LIMIT`.
+- **`EXPLAIN (FORMAT JSON)` Plan Analysis**: Inspects PostgreSQL's query plan (without executing the query) to catch `Seq Scan` filters on unindexed columns and costly `Sort` operations.
+
+### 4. As a Go Analysis Library
 
 You can integrate `sqlcheck` into your own custom analyzer or multichecker:
 
@@ -95,7 +122,7 @@ import (
 )
 
 func main() {
-	singlechecker.Main(sqlcheck.Analyser)
+	singlechecker.Main(sqlcheck.Analyzer)
 }
 ```
 
@@ -138,6 +165,59 @@ _, err := db.Exec("INSERT INTO users (name, email, age) VALUES ($1, $2, $3)", "A
 main.go:31:12: query expects 3 arguments, got 2
 ```
 
+### Example 3: Performance & Schema Analysis (`--performance`)
+
+```go
+rows, err := db.QueryContext(ctx,
+	"SELECT * FROM products WHERE LOWER(sku) = LOWER($1)", sku)
+```
+
+**Output:**
+```
+catalog.go:99:35: perf: avoid SELECT * — specify required columns explicitly to reduce I/O and enable index-only scans
+catalog.go:99:35: perf: function or cast on column products.sku in WHERE prevents standard index usage; consider an expression index or rewriting the predicate
+catalog.go:99:35: perf: column products.sku is used 1 time(s) without an index (WHERE: 1, JOIN: 0, ORDER BY: 0); consider: CREATE INDEX idx_products_sku ON products (sku)
+catalog.go:24:38: perf: column products.price uses type double precision; consider NUMERIC instead of double precision for monetary values to avoid floating-point rounding errors
+```
+
+---
+
+## Performance Benchmark (E-Commerce Catalog Case Study)
+
+To measure the real-world impact of fixing issues flagged by `sqlcheck --performance`, we built a standalone PostgreSQL e-commerce catalog benchmark (`100,000` products, `200,000` reviews, `200,000` order items, `40` categories, `100` brands) comparing a naive baseline implementation against an implementation with every `sqlcheck --performance` finding resolved.
+
+![sqlcheck --performance PostgreSQL Time-Series Impact](docs/performance-impact.png)
+
+### Live Prometheus & Grafana Time-Series Benchmark
+
+The standalone benchmark repository ([`sqlcheck_example`](https://github.com/adel-hadadi/sqlcheck_example)) includes a concurrent side-by-side (`Before` vs. `After`) Prometheus exporter (`cmd/livebench`) and a pre-provisioned Prometheus + Grafana Compose stack (`docker compose up -d prometheus grafana` + `make live-bench`, open `http://localhost:3000`).
+
+![Live Grafana Dashboard — Before vs. After](docs/Screenshot%20From%202026-12-07%2015-58-47.png)
+
+### Overall Impact
+
+| Metric | Baseline (Before) | Optimized (After) | Improvement |
+| :--- | ---: | ---: | :--- |
+| **`sqlcheck --performance` Diagnostics** | 47 | 0 | **100% resolved** |
+| **Median Query Speedup (P95)** | — | — | **42.8x faster** |
+| **PostgreSQL 8KB Buffers Touched (Total)** | 68,854 pages | 2,988 pages | **-95.7% I/O** |
+| **Concurrent Mixed Storefront (8 workers)** | 66.3 QPS | 5,232.9 QPS | **78.9x throughput** |
+
+### Query-by-Query Breakdown
+
+| Query | Before P95 | After P95 | Speedup | Buffers (B &rarr; A) | Key Optimization Applied |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| **Category Catalog Grid (Page 26)** | 35.52 ms | 1.98 ms | **17.9x** | 7,693 &rarr; 5 (-99.9%) | Explicit columns, keyset pagination, covering index (`Index Only Scan`) |
+| **Storefront Keyword Search** | 393.02 ms | 1.84 ms | **213.8x** | 7,693 &rarr; 406 (-94.7%) | Stored `tsvector` + GIN index instead of leading-wildcard `ILIKE '%...%'` |
+| **Product Detail Lookup by SKU** | 40.92 ms | 0.45 ms | **90.9x** | 7,693 &rarr; 4 (-99.9%) | Remove non-sargable `LOWER(sku)` + `UNIQUE` B-tree index |
+| **Monthly New Arrivals** | 46.99 ms | 1.10 ms | **42.8x** | 7,693 &rarr; 26 (-99.7%) | Sargable `TIMESTAMPTZ` range instead of `EXTRACT(...)` + index |
+| **Product Page Reviews (`JOIN`)** | 46.91 ms | 0.42 ms | **111.1x** | 13,247 &rarr; 8 (-99.9%) | Composite FK index `reviews(product_id, rating, created_at DESC)` |
+| **Faceted Spec Filter (`JSON` &rarr; `JSONB`)** | 39.35 ms | 8.82 ms | **4.5x** | 7,767 &rarr; 485 (-93.8%) | `JSONB` + `GIN (jsonb_path_ops)` containment `@>` |
+| **Brand Low-Stock Alert** | 31.45 ms | 1.46 ms | **21.6x** | 7,694 &rarr; 79 (-99.0%) | Bounded `LIMIT 100` + `brands(slug)` & `products(brand_id, stock_qty)` |
+| **Category Best-Sellers (Aggregate)** | 42.51 ms | 10.12 ms | **4.2x** | 9,374 &rarr; 1,975 (-78.9%) | Indexes on `order_items(created_at)` & `products(category_id)` |
+
+> **Storage trade-off:** Adding the recommended B-tree, covering, and GIN indexes increased total database size from `127.5 MB` (`116.5 MB` heap + `10.8 MB` indexes) to `302.9 MB` (`190.1 MB` heap + `112.6 MB` indexes) in exchange for up to **213x** faster reads and **95.7%** fewer buffer reads.
+
 ---
 
 ## Continuous Integration (CI)
@@ -171,7 +251,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version: '1.26'
 
       # Run your schema migrations here
       - name: Migrate Database
@@ -180,12 +260,12 @@ jobs:
         env:
           PGPASSWORD: password
 
-      # Run sqlcheck
+      # Run sqlcheck (add --performance to enable index, schema, and EXPLAIN checks)
       - name: Run sqlcheck
         env:
           DATABASE_URL: "postgres://postgres:password@localhost:5432/testdb?sslmode=disable"
         run: |
-          go run github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest ./...
+          go run github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest --performance ./...
 ```
 
 ---
