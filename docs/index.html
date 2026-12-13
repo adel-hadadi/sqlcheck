@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sqlcheck — Compile-Time SQL &amp; Performance Linter for Go</title>
+  <meta name="description" content="Catch invalid SQL and query performance issues at build time in Go. A go/analysis linter that validates queries, indexes, and column types against PostgreSQL.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2334d399'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>sqlcheck</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#benchmark">Benchmarks</a>
+        <a href="#usage">Usage</a>
+      </nav>
+      <a class="btn github-btn" href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">
+        <svg class="gh-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        <span class="gh-sep" aria-hidden="true"></span>
+        <svg class="star-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
+        </svg>
+        <span>Star</span>
+        <span class="star-count" id="gh-stars" hidden></span>
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="eyebrow">Go Static Analysis &middot; Pure Go &middot; PostgreSQL</span>
+      <h1>Catch invalid SQL &amp; slow queries <span>at build time</span> in Go.</h1>
+      <p class="hero-sub">
+        <code>sqlcheck</code> is a <code>go/analysis</code> linter that validates constant <code>database/sql</code> queries against a live PostgreSQL schema—and with <code>--performance</code>, flags missing indexes, suboptimal column types, query anti-patterns, and costly <code>EXPLAIN</code> plans.
+      </p>
+
+      <div class="install-bar">
+        <div class="copy-cmd">
+          <code id="install-text">go install github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest</code>
+          <button class="copy-btn" type="button" id="copy-btn">Copy</button>
+        </div>
+        <a class="btn btn-primary" href="#usage">Get Started</a>
+      </div>
+
+      <div class="terminal" aria-label="Example sqlcheck CLI output">
+        <div class="terminal-head">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+          <span style="margin-left:6px">sqlcheck --performance ./...</span>
+        </div>
+        <pre><span class="t-cmd">$ DATABASE_URL="postgres://postgres:postgres@localhost:5432/app?sslmode=disable" sqlcheck --performance ./...</span>
+<span class="t-err">repo.go:24:23: invalid SQL: pq: relation "usrs" does not exist</span>
+<span class="t-err">repo.go:31:12: query expects 3 arguments, got 2</span>
+<span class="t-perf">catalog.go:99:35: perf: avoid SELECT * — specify required columns explicitly to reduce I/O and enable index-only scans</span>
+<span class="t-perf">catalog.go:99:35: perf: function or cast on column products.sku in WHERE prevents standard index usage</span>
+<span class="t-perf">catalog.go:99:35: perf: column products.sku is used 1 time(s) without an index; consider: CREATE INDEX idx_products_sku ON products (sku)</span>
+<span class="t-perf">catalog.go:24:38: perf: column products.price uses type double precision; consider NUMERIC instead</span></pre>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <h2 class="section-title">Validation + Performance Optimization</h2>
+      <p class="section-sub">Zero CGO dependencies. Works standalone, with <code>go vet</code>, or inside your CI pipeline.</p>
+
+      <div class="grid-4">
+        <article class="card">
+          <h3>Schema &amp; Params</h3>
+          <p>Prepares constant queries via PostgreSQL to catch typos, missing columns, and mismatched <code>$1..$N</code> argument counts.</p>
+        </article>
+        <article class="card">
+          <h3>Missing Indexes</h3>
+          <p>Tracks <code>WHERE</code>, <code>JOIN</code>, and <code>ORDER BY</code> usage across a package, checks <code>pg_index</code> prefix rules, and ranks <code>CREATE INDEX</code> hints.</p>
+        </article>
+        <article class="card">
+          <h3>Column Types</h3>
+          <p>Flags suboptimal PostgreSQL column types on referenced tables: <code>varchar(n)</code>/<code>char(n)</code>, <code>timestamp</code>, <code>json</code>, <code>money</code>, and <code>int4</code> PKs.</p>
+        </article>
+        <article class="card">
+          <h3>Anti-Patterns &amp; EXPLAIN</h3>
+          <p>Detects <code>SELECT *</code>, leading-wildcard <code>LIKE '%...'</code>, non-sargable predicates, unbounded queries, and unindexed <code>EXPLAIN</code> scans.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="benchmark" class="section">
+      <h2 class="section-title">Real PostgreSQL Benchmark Impact</h2>
+      <p class="section-sub">
+        Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener" style="color:var(--sky)">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after resolving all 47 <code>sqlcheck --performance</code> findings.
+      </p>
+
+      <div class="grid-4">
+        <div class="card">
+          <div class="t-dim">Analyzer Diagnostics</div>
+          <div class="kpi-val">47 &rarr; <span class="kpi-green">0</span></div>
+          <p>100% resolved</p>
+        </div>
+        <div class="card">
+          <div class="t-dim">Median P95 Speedup</div>
+          <div class="kpi-val"><span class="kpi-green">42.8x</span></div>
+          <p>Up to 213.8x on search</p>
+        </div>
+        <div class="card">
+          <div class="t-dim">8KB Buffers Touched</div>
+          <div class="kpi-val"><span class="kpi-sky">-95.7%</span></div>
+          <p>68,854 &rarr; 2,988 pages</p>
+        </div>
+        <div class="card">
+          <div class="t-dim">Concurrent Storefront</div>
+          <div class="kpi-val"><span class="kpi-green">78.9x</span></div>
+          <p>66.3 &rarr; 5,232.9 QPS</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Benchmark visualizations">
+        <button class="tab-btn active" type="button" data-target="img-timeseries">Time-Series Telemetry</button>
+        <button class="tab-btn" type="button" data-target="img-grafana">Live Grafana Dashboard</button>
+      </div>
+
+      <div class="visual-frame">
+        <img id="img-timeseries" src="./performance-impact.png" alt="sqlcheck --performance PostgreSQL time-series impact chart comparing baseline and optimized queries">
+        <img id="img-grafana" class="hidden" src="./Screenshot%20From%202026-12-07%2015-58-47.png" alt="Live Grafana dashboard showing side-by-side Before and After latency, throughput, and buffer reads">
+      </div>
+    </section>
+
+    <section id="usage" class="section">
+      <h2 class="section-title">Quick Start</h2>
+      <p class="section-sub">Run locally against your dev database or wire into GitHub Actions.</p>
+
+      <div class="grid-2">
+        <div class="card code-card">
+          <h3>CLI &amp; go vet</h3>
+          <pre><code># Default schema &amp; parameter validation
+DATABASE_URL="postgres://..." sqlcheck ./...
+
+# Include performance &amp; index checks
+DATABASE_URL="postgres://..." sqlcheck --performance ./...
+
+# Run via go vet
+go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
+        </div>
+
+        <div class="card code-card">
+          <h3>GitHub Actions CI</h3>
+          <pre><code>- name: Run sqlcheck
+  env:
+    DATABASE_URL: "postgres://postgres:password@localhost:5432/testdb?sslmode=disable"
+  run: |
+    go run github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest --performance ./...</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>MIT / Open Source &middot; <a href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">adel-hadadi/sqlcheck</a></span>
+    <span><a href="https://github.com/adel-hadadi/sqlcheck/releases" target="_blank" rel="noopener">Releases</a> &middot; <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">Benchmark Suite</a></span>
+  </footer>
+
+  <script>
+    const copyBtn = document.getElementById("copy-btn");
+    const installText = document.getElementById("install-text").textContent;
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(installText);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+      } catch (_) {
+        copyBtn.textContent = "Select & Copy";
+      }
+    });
+
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const imgs = document.querySelectorAll(".visual-frame img");
+    tabBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tabBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        imgs.forEach((img) => img.classList.toggle("hidden", img.id !== btn.dataset.target));
+      });
+    });
+
+    (async function loadGitHubStars() {
+      const el = document.getElementById("gh-stars");
+      const cacheKey = "sqlcheck_gh_stars_v1";
+      const ttlMs = 5 * 60 * 1000;
+      const showStars = (n) => {
+        el.textContent = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
+        el.hidden = false;
+      };
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
+        if (cached && typeof cached.count === "number" && Date.now() - cached.ts < ttlMs) {
+          showStars(cached.count);
+          return;
+        }
+        const res = await fetch("https://api.github.com/repos/adel-hadadi/sqlcheck", {
+          headers: { Accept: "application/vnd.github+json" }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (typeof data.stargazers_count === "number") {
+          sessionStorage.setItem(cacheKey, JSON.stringify({ count: data.stargazers_count, ts: Date.now() }));
+          showStars(data.stargazers_count);
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>

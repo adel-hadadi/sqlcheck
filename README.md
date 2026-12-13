@@ -251,7 +251,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
+          go-version: '1.27'
 
       # Run your schema migrations here
       - name: Migrate Database

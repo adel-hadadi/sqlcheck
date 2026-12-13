@@ -524,9 +524,10 @@ func skipBalancedParens(tokens []sqlToken, start int) int {
 	}
 	depth := 0
 	for i := start; i < len(tokens); i++ {
-		if tokens[i].raw == "(" {
+		switch tokens[i].raw {
+		case "(":
 			depth++
-		} else if tokens[i].raw == ")" {
+		case ")":
 			depth--
 			if depth == 0 {
 				return i + 1
