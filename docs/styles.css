@@ -528,6 +528,18 @@ button {
   padding: 0 4px;
 }
 
+.code-highlight-err {
+  margin: 4px 10px;
+  padding: 8px 10px;
+  background: rgba(251, 113, 133, 0.09);
+  border-left: 3px solid var(--rose);
+  border-radius: 0 8px 8px 0;
+}
+
+.code-highlight-err .code-line {
+  padding: 0 4px;
+}
+
 .inline-diag {
   margin-top: 6px;
   display: inline-flex;
@@ -543,6 +555,12 @@ button {
   white-space: normal;
 }
 
+.inline-diag.is-err {
+  background: rgba(251, 113, 133, 0.14);
+  border-color: rgba(251, 113, 133, 0.38);
+  color: #fda4af;
+}
+
 /* Syntax tokens */
 .tok-kw { color: #7dd3fc; }
 .tok-fn { color: #38bdf8; }
@@ -550,6 +568,182 @@ button {
 .tok-str { color: #fde68a; }
 .tok-cmt { color: #fbbf24; font-style: italic; }
 .tok-dim { color: #64748b; }
+.speed-badge.is-err {
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.35);
+  color: #fda4af;
+}
+
+.tok-cmt-err { color: #fda4af; font-style: italic; }
+
+/* Performance Hints Documentation Section */
+.hints-meta-bar {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hints-flag-pill {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--cyan);
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  border-radius: 7px;
+  padding: 4px 10px;
+}
+
+.hints-grid {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.hint-doc-card {
+  background: linear-gradient(180deg, rgba(16, 23, 36, 0.88) 0%, rgba(11, 16, 26, 0.96) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hint-doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hint-doc-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hint-doc-num {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--cyan);
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.hint-doc-card h3 {
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.hint-doc-scope {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--dim);
+}
+
+.hint-doc-desc {
+  font-size: 0.87rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.hint-doc-desc code {
+  font-size: 0.8rem;
+  color: var(--teal);
+}
+
+.hint-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.hint-list li {
+  font-size: 0.84rem;
+  color: var(--text-soft);
+  line-height: 1.5;
+  padding-left: 14px;
+  position: relative;
+}
+
+.hint-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+
+.hint-list code {
+  font-size: 0.78rem;
+  color: var(--cyan);
+}
+
+.hint-sample {
+  margin-top: auto;
+  background: var(--surface-code);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  color: #fcd34d;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.type-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.type-table th,
+.type-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.type-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.type-table tr:last-child td {
+  border-bottom: none;
+}
+
+.type-table code {
+  font-size: 0.75rem;
+}
+
+.type-bad {
+  color: #fda4af;
+}
+
+.type-good {
+  color: var(--emerald);
+}
+
+.type-why {
+  color: var(--muted);
+}
 
 /* Right Insight Pane */
 .insight-pane {
@@ -1074,7 +1268,8 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .grid-2 {
+  .grid-2,
+  .hints-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
