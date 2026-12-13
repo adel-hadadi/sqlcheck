@@ -4,153 +4,413 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>sqlcheck — Compile-Time SQL &amp; Performance Linter for Go</title>
-  <meta name="description" content="Catch invalid SQL and query performance issues at build time in Go. A go/analysis linter that validates queries, indexes, and column types against PostgreSQL.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f17'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%2334d399'/%3E%3C/svg%3E">
+  <meta name="description" content="Validate constant database/sql queries against PostgreSQL at build time in Go. Catch syntax errors, missing indexes, suboptimal column types, and costly EXPLAIN plans.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b11'/%3E%3Cpath d='M9 12c0-2 3.1-3.5 7-3.5s7 1.5 7 3.5v8c0 2-3.1 3.5-7 3.5s-7-1.5-7-3.5v-8Z' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Cpath d='M9 12c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5' fill='none' stroke='%232dd4bf' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#" class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span>sqlcheck</span>
-      </a>
+      <div class="nav-left">
+        <a href="#" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+              <path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"></path>
+              <path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"></path>
+            </svg>
+          </span>
+          <span>sqlcheck</span>
+        </a>
+        <span class="version-pill" id="gh-version">v0.2.0</span>
+      </div>
+
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#features">Features</a>
+        <a href="#analyzer">Analyzer</a>
         <a href="#benchmark">Benchmarks</a>
         <a href="#usage">Usage</a>
       </nav>
-      <a class="btn github-btn" href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">
-        <svg class="gh-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
-        </svg>
-        <span class="gh-sep" aria-hidden="true"></span>
-        <svg class="star-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
-        </svg>
-        <span>Star</span>
-        <span class="star-count" id="gh-stars" hidden></span>
-      </a>
+
+      <div class="nav-actions">
+        <a class="btn github-btn" href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">
+          <svg class="star-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>
+          </svg>
+          <span>Star</span>
+          <span class="star-count" id="gh-stars" hidden></span>
+        </a>
+        <a class="btn btn-cyan btn-sm" href="#usage">Get Started</a>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <section class="hero">
-      <span class="eyebrow">Go Static Analysis &middot; Pure Go &middot; PostgreSQL</span>
-      <h1>Catch invalid SQL &amp; slow queries <span>at build time</span> in Go.</h1>
+      <div class="eyebrow">
+        <span class="eyebrow-spark" aria-hidden="true">&#10022;</span>
+        <span>Go Static Analysis &middot; --performance Analyzer &middot; PostgreSQL</span>
+      </div>
+
+      <h1>
+        <span class="hero-accent">Static SQL analysis</span> for Go.<br>
+        Catch slow queries at build time.
+      </h1>
+
       <p class="hero-sub">
-        <code>sqlcheck</code> is a <code>go/analysis</code> linter that validates constant <code>database/sql</code> queries against a live PostgreSQL schema—and with <code>--performance</code>, flags missing indexes, suboptimal column types, query anti-patterns, and costly <code>EXPLAIN</code> plans.
+        <code>sqlcheck</code> is a <code>go/analysis</code> linter that validates constant <code>database/sql</code> queries against your PostgreSQL schema—and with <code>--performance</code>, flags missing indexes, suboptimal column types, anti-patterns, and costly <code>EXPLAIN</code> plans.
       </p>
 
       <div class="install-bar">
         <div class="copy-cmd">
+          <span class="copy-cmd-prompt">$</span>
           <code id="install-text">go install github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest</code>
-          <button class="copy-btn" type="button" id="copy-btn">Copy</button>
+          <button class="icon-copy-btn" type="button" data-copy-target="install-text" aria-label="Copy install command">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy</span>
+          </button>
         </div>
-        <a class="btn btn-primary" href="#usage">Get Started</a>
+        <a class="btn btn-cyan" href="#usage">Install CLI</a>
+        <a class="btn" href="#benchmark">View Benchmarks</a>
       </div>
 
-      <div class="terminal" aria-label="Example sqlcheck CLI output">
-        <div class="terminal-head">
-          <span class="dot dot-r"></span>
-          <span class="dot dot-y"></span>
-          <span class="dot dot-g"></span>
-          <span style="margin-left:6px">sqlcheck --performance ./...</span>
+      <div class="compat-strip" aria-label="Supported ecosystem">
+        <span class="compat-label">Compatible with:</span>
+        <span class="compat-pill">PostgreSQL</span>
+        <span class="compat-pill">database/sql</span>
+        <span class="compat-pill">pgx/stdlib</span>
+        <span class="compat-pill">lib/pq</span>
+        <span class="compat-pill">go vet</span>
+        <span class="compat-pill">GitHub Actions</span>
+      </div>
+    </section>
+
+    <section id="analyzer" class="showcase-wrap" aria-label="Interactive analyzer preview">
+      <div class="showcase-card">
+        <div class="showcase-tabs" role="tablist" aria-label="Analyzer views">
+          <button class="showcase-tab active" type="button" role="tab" aria-selected="true" data-panel="panel-analyzer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+              <path d="M8 20h8"></path>
+            </svg>
+            <span>Code Analyzer</span>
+          </button>
+          <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-panel="panel-optimizer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2v4"></path>
+              <path d="m16.2 7.8 2.9-2.9"></path>
+              <path d="M18 12h4"></path>
+              <path d="m16.2 16.2 2.9 2.9"></path>
+              <path d="M12 18v4"></path>
+              <path d="m4.9 19.1 2.9-2.9"></path>
+              <path d="M2 12h4"></path>
+              <path d="m4.9 4.9 2.9 2.9"></path>
+            </svg>
+            <span>Query Optimizer</span>
+          </button>
+          <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-panel="panel-benchmarks">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span>Performance Benchmarks</span>
+          </button>
         </div>
-        <pre><span class="t-cmd">$ DATABASE_URL="postgres://postgres:postgres@localhost:5432/app?sslmode=disable" sqlcheck --performance ./...</span>
-<span class="t-err">repo.go:24:23: invalid SQL: pq: relation "usrs" does not exist</span>
-<span class="t-err">repo.go:31:12: query expects 3 arguments, got 2</span>
-<span class="t-perf">catalog.go:99:35: perf: avoid SELECT * — specify required columns explicitly to reduce I/O and enable index-only scans</span>
-<span class="t-perf">catalog.go:99:35: perf: function or cast on column products.sku in WHERE prevents standard index usage</span>
-<span class="t-perf">catalog.go:99:35: perf: column products.sku is used 1 time(s) without an index; consider: CREATE INDEX idx_products_sku ON products (sku)</span>
-<span class="t-perf">catalog.go:24:38: perf: column products.price uses type double precision; consider NUMERIC instead</span></pre>
+
+        <!-- Panel 1: Code Analyzer Split Pane -->
+        <div id="panel-analyzer" class="tab-panel active" role="tabpanel">
+          <div class="split-pane">
+            <div class="editor-pane">
+              <div class="editor-bar">
+                <div class="file-tab">
+                  <span class="go-badge">GO</span>
+                  <span>internal/catalog/repo.go</span>
+                </div>
+                <span class="editor-mode-tag">--performance</span>
+              </div>
+              <div class="code-body">
+<div class="code-line"><span class="tok-kw">func</span> (r *<span class="tok-type">Repo</span>) <span class="tok-fn">FindProduct</span>(ctx <span class="tok-type">context.Context</span>,</div>
+<div class="code-line">  sku <span class="tok-type">string</span>) (*<span class="tok-type">Product</span>, <span class="tok-type">error</span>) {</div>
+                <div class="code-highlight">
+<div class="code-line">  <span class="tok-cmt">// &#9888; [sqlcheck] perf: missing index on products.sku</span></div>
+<div class="code-line">  query := <span class="tok-str">`SELECT id, sku, name, price FROM products</span></div>
+<div class="code-line"><span class="tok-str">            WHERE LOWER(sku) = LOWER($1)`</span></div>
+                  <div class="inline-diag">
+                    <span>&#9888;</span>
+                    <span>perf: missing index on products.sku &middot; non-sargable LOWER(sku)</span>
+                  </div>
+                </div>
+<div class="code-line">  row := r.db.<span class="tok-fn">QueryRowContext</span>(ctx, query, sku)</div>
+<div class="code-line">  <span class="tok-dim">...</span></div>
+<div class="code-line">}</div>
+              </div>
+            </div>
+
+            <div class="insight-pane">
+              <div>
+                <div class="insight-title">sqlcheck suggestion &middot; Performance &amp; Index Hint</div>
+                <div class="speed-badge">
+                  <span>&#9889;</span>
+                  <span>42.8x Median P95 Speedup (Index Scan vs Seq Scan)</span>
+                </div>
+                <p class="insight-desc">
+                  <code>products.sku</code> is queried without a matching index, and wrapping it in <code>LOWER(sku)</code> prevents standard B-tree index usage during PostgreSQL <code>EXPLAIN</code> planning.
+                </p>
+
+                <div class="fix-label">Suggested Fix</div>
+                <div class="fix-box">
+                  <pre id="fix-sql-code">CREATE INDEX idx_products_sku_lower
+  ON products (LOWER(sku));</pre>
+                  <button class="icon-copy-btn" type="button" data-copy-target="fix-sql-code" aria-label="Copy SQL fix">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="compare-grid">
+                  <div>
+                    <div class="compare-head">
+                      <span>Before</span>
+                      <span>68,854 pages</span>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill-before"></div></div>
+                    <div class="compare-metric">
+                      <span class="status-dot dot-red" aria-hidden="true"></span>
+                      <span>Seq Scan (47 findings)</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="compare-head">
+                      <span>After</span>
+                      <span>2,988 pages</span>
+                    </div>
+                    <div class="bar-track"><div class="bar-fill-after"></div></div>
+                    <div class="compare-metric">
+                      <span class="status-dot dot-green" aria-hidden="true"></span>
+                      <span>Index Scan <span class="metric-fast">(42.8x faster)</span></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="explain-drawer" class="explain-drawer" hidden>
+                  <div class="explain-drawer-title">EXPLAIN (FORMAT JSON) &middot; Rolled-back Tx Plan</div>
+                  <div>Node Type: Seq Scan on products &middot; Plan Rows: 100000</div>
+                  <div>Filter: (lower((sku)::text) = lower($1))</div>
+                  <div>Finding: seq scan on unindexed column &middot; -95.7% 8KB buffers after index</div>
+                </div>
+              </div>
+
+              <div class="insight-actions">
+                <button class="btn btn-sm" type="button" data-copy-target="fix-sql-code" data-copy-label="Copy SQL Migration">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span>Copy SQL Migration</span>
+                </button>
+                <button class="btn btn-sm" type="button" id="toggle-explain-btn" aria-expanded="false" aria-controls="explain-drawer">
+                  <span>&lt;&gt; View EXPLAIN Plan</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Interactive Query Optimizer Rules -->
+        <div id="panel-optimizer" class="tab-panel" role="tabpanel">
+          <div class="optimizer-panel">
+            <div class="rule-list" role="tablist" aria-label="Optimizer rule examples">
+              <button class="rule-btn active" type="button" data-rule="index">
+                <span class="rule-btn-title">Missing Index Detection</span>
+                <span class="rule-btn-sub">pg_index prefix check</span>
+              </button>
+              <button class="rule-btn" type="button" data-rule="antipattern">
+                <span class="rule-btn-title">Query Anti-Patterns</span>
+                <span class="rule-btn-sub">SELECT *, LIKE '%..', LIMIT</span>
+              </button>
+              <button class="rule-btn" type="button" data-rule="types">
+                <span class="rule-btn-title">Column Type Audits</span>
+                <span class="rule-btn-sub">double precision, json, int4</span>
+              </button>
+              <button class="rule-btn" type="button" data-rule="schema">
+                <span class="rule-btn-title">Schema &amp; Param Checks</span>
+                <span class="rule-btn-sub">PREPARE + $1..$N counts</span>
+              </button>
+            </div>
+            <div class="rule-detail" id="rule-detail-box"></div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Performance Benchmarks Summary -->
+        <div id="panel-benchmarks" class="tab-panel" role="tabpanel">
+          <div class="bench-tab-panel">
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-label">Analyzer Diagnostics</div>
+                <div class="kpi-val">47 &rarr; <span class="kpi-green">0</span></div>
+                <div class="kpi-note">100% resolved</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Median P95 Speedup</div>
+                <div class="kpi-val"><span class="kpi-green">42.8x</span></div>
+                <div class="kpi-note">Up to 213.8x on search</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">8KB Buffers Touched</div>
+                <div class="kpi-val"><span class="kpi-cyan">-95.7%</span></div>
+                <div class="kpi-note">68,854 &rarr; 2,988 pages</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Concurrent Storefront</div>
+                <div class="kpi-val"><span class="kpi-green">78.9x</span></div>
+                <div class="kpi-note">66.3 &rarr; 5,232.9 QPS</div>
+              </div>
+            </div>
+            <p class="section-sub" style="margin-top:16px">
+              Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after resolving all 47 <code>sqlcheck --performance</code> findings. <a href="#benchmark">Jump to full telemetry charts &darr;</a>
+            </p>
+          </div>
+        </div>
       </div>
     </section>
 
     <section id="features" class="section">
-      <h2 class="section-title">Validation + Performance Optimization</h2>
-      <p class="section-sub">Zero CGO dependencies. Works standalone, with <code>go vet</code>, or inside your CI pipeline.</p>
-
       <div class="grid-4">
-        <article class="card">
-          <h3>Schema &amp; Params</h3>
-          <p>Prepares constant queries via PostgreSQL to catch typos, missing columns, and mismatched <code>$1..$N</code> argument counts.</p>
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path>
+            </svg>
+          </div>
+          <h3>Live Schema &amp; Params</h3>
+          <p>Prepares constant queries via PostgreSQL <code>PREPARE</code> to catch typos, missing tables/columns, and mismatched <code>$1..$N</code> argument counts.</p>
         </article>
-        <article class="card">
-          <h3>Missing Indexes</h3>
-          <p>Tracks <code>WHERE</code>, <code>JOIN</code>, and <code>ORDER BY</code> usage across a package, checks <code>pg_index</code> prefix rules, and ranks <code>CREATE INDEX</code> hints.</p>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </div>
+          <h3>Index &amp; EXPLAIN Hints</h3>
+          <p>Tracks <code>WHERE</code>, <code>JOIN</code>, and <code>ORDER BY</code> usage across packages, verifies <code>pg_index</code> prefixes, and inspects rolled-back <code>EXPLAIN</code> plans.</p>
         </article>
-        <article class="card">
-          <h3>Column Types</h3>
-          <p>Flags suboptimal PostgreSQL column types on referenced tables: <code>varchar(n)</code>/<code>char(n)</code>, <code>timestamp</code>, <code>json</code>, <code>money</code>, and <code>int4</code> PKs.</p>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m17 2 4 4-4 4"></path>
+              <path d="M3 11v-1a4 4 0 0 1 4-4h14"></path>
+              <path d="m7 22-4-4 4-4"></path>
+              <path d="M21 13v1a4 4 0 0 1-4 4H3"></path>
+            </svg>
+          </div>
+          <h3>Anti-Patterns &amp; Types</h3>
+          <p>Flags <code>SELECT *</code>, leading-wildcard <code>LIKE '%...'</code>, non-sargable calls, unbounded queries, and types like <code>varchar(n)</code>, <code>json</code>, and <code>money</code>.</p>
         </article>
-        <article class="card">
-          <h3>Anti-Patterns &amp; EXPLAIN</h3>
-          <p>Detects <code>SELECT *</code>, leading-wildcard <code>LIKE '%...'</code>, non-sargable predicates, unbounded queries, and unindexed <code>EXPLAIN</code> scans.</p>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <path d="M13 6h3a2 2 0 0 1 2 2v7"></path>
+              <line x1="6" y1="9" x2="6" y2="21"></line>
+            </svg>
+          </div>
+          <h3>CI/CD &amp; go vet Native</h3>
+          <p>Pure Go with zero CGO dependencies. Run standalone, plug into <code>go vet -vettool</code>, or gate pull requests in GitHub Actions.</p>
         </article>
+      </div>
+
+      <div class="cli-strip" aria-label="Example sqlcheck CLI run">
+        <pre><span class="t-cmd">$ DATABASE_URL="postgres://postgres:postgres@localhost:5432/app?sslmode=disable" sqlcheck --performance ./...</span>
+<span class="t-ok">&#10004;</span> <span class="t-dim">Connected to PostgreSQL &middot; analyzed constant database/sql queries</span>
+<span class="t-err">ERR </span> repo.go:24:23: invalid SQL: pq: relation "usrs" does not exist
+<span class="t-err">ERR </span> repo.go:31:12: query expects 3 arguments, got 2
+<span class="t-warn">PERF</span> catalog.go:99:35: perf: column products.sku is used 1 time(s) without an index (WHERE: 1, JOIN: 0, ORDER BY: 0)
+<span class="t-hint">     &#128161; Suggestion: CREATE INDEX idx_products_sku ON products (sku);</span>
+<span class="t-warn">PERF</span> catalog.go:24:38: perf: column products.price uses type double precision; consider NUMERIC instead
+<span class="t-pass">DONE</span> <span class="t-dim">2 schema/param errors, 2 performance suggestions</span></pre>
       </div>
     </section>
 
-    <section id="benchmark" class="section">
-      <h2 class="section-title">Real PostgreSQL Benchmark Impact</h2>
-      <p class="section-sub">
-        Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener" style="color:var(--sky)">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after resolving all 47 <code>sqlcheck --performance</code> findings.
-      </p>
-
-      <div class="grid-4">
-        <div class="card">
-          <div class="t-dim">Analyzer Diagnostics</div>
-          <div class="kpi-val">47 &rarr; <span class="kpi-green">0</span></div>
-          <p>100% resolved</p>
-        </div>
-        <div class="card">
-          <div class="t-dim">Median P95 Speedup</div>
-          <div class="kpi-val"><span class="kpi-green">42.8x</span></div>
-          <p>Up to 213.8x on search</p>
-        </div>
-        <div class="card">
-          <div class="t-dim">8KB Buffers Touched</div>
-          <div class="kpi-val"><span class="kpi-sky">-95.7%</span></div>
-          <p>68,854 &rarr; 2,988 pages</p>
-        </div>
-        <div class="card">
-          <div class="t-dim">Concurrent Storefront</div>
-          <div class="kpi-val"><span class="kpi-green">78.9x</span></div>
-          <p>66.3 &rarr; 5,232.9 QPS</p>
+    <section id="benchmark" class="section section-divided">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Real PostgreSQL Benchmark Impact</h2>
+          <p class="section-sub">
+            Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after fixing all 47 findings.
+          </p>
         </div>
       </div>
 
-      <div class="tabs" role="tablist" aria-label="Benchmark visualizations">
-        <button class="tab-btn active" type="button" data-target="img-timeseries">Time-Series Telemetry</button>
-        <button class="tab-btn" type="button" data-target="img-grafana">Live Grafana Dashboard</button>
+      <div class="kpi-grid" style="margin-top:22px">
+        <div class="kpi-card">
+          <div class="kpi-label">Analyzer Diagnostics</div>
+          <div class="kpi-val">47 &rarr; <span class="kpi-green">0</span></div>
+          <div class="kpi-note">100% resolved</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Median P95 Speedup</div>
+          <div class="kpi-val"><span class="kpi-green">42.8x</span></div>
+          <div class="kpi-note">Up to 213.8x on search</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">8KB Buffers Touched</div>
+          <div class="kpi-val"><span class="kpi-cyan">-95.7%</span></div>
+          <div class="kpi-note">68,854 &rarr; 2,988 pages</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Concurrent Storefront</div>
+          <div class="kpi-val"><span class="kpi-green">78.9x</span></div>
+          <div class="kpi-note">66.3 &rarr; 5,232.9 QPS</div>
+        </div>
       </div>
 
       <div class="visual-frame">
         <img id="img-timeseries" src="./performance-impact.png" alt="sqlcheck --performance PostgreSQL time-series impact chart comparing baseline and optimized queries">
-        <img id="img-grafana" class="hidden" src="./Screenshot%20From%202026-12-07%2015-58-47.png" alt="Live Grafana dashboard showing side-by-side Before and After latency, throughput, and buffer reads">
       </div>
     </section>
 
-    <section id="usage" class="section">
+    <section id="usage" class="section section-divided">
       <h2 class="section-title">Quick Start</h2>
-      <p class="section-sub">Run locally against your dev database or wire into GitHub Actions.</p>
+      <p class="section-sub">Run locally against your PostgreSQL database or add to GitHub Actions CI.</p>
 
       <div class="grid-2">
-        <div class="card code-card">
-          <h3>CLI &amp; go vet</h3>
-          <pre><code># Default schema &amp; parameter validation
+        <div class="code-card">
+          <div class="code-card-head">
+            <h3>CLI &amp; go vet</h3>
+            <button class="icon-copy-btn" type="button" data-copy-target="cli-usage-code">
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre><code id="cli-usage-code"># Default schema &amp; parameter validation
 DATABASE_URL="postgres://..." sqlcheck ./...
 
-# Include performance &amp; index checks
+# Include performance, index &amp; EXPLAIN checks
 DATABASE_URL="postgres://..." sqlcheck --performance ./...
 
 # Run via go vet
 go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
         </div>
 
-        <div class="card code-card">
-          <h3>GitHub Actions CI</h3>
-          <pre><code>- name: Run sqlcheck
+        <div class="code-card">
+          <div class="code-card-head">
+            <h3>GitHub Actions CI</h3>
+            <button class="icon-copy-btn" type="button" data-copy-target="ci-usage-code">
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre><code id="ci-usage-code">- name: Run sqlcheck
   env:
     DATABASE_URL: "postgres://postgres:password@localhost:5432/testdb?sslmode=disable"
   run: |
@@ -158,58 +418,203 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
         </div>
       </div>
     </section>
+
+    <section class="trust-strip" aria-label="Project overview">
+      <div class="trust-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
+        </svg>
+        <span>Built for Go &amp; PostgreSQL developers</span>
+      </div>
+      <div class="trust-meta">Pure Go &middot; Zero CGO &middot; Go 1.27+ &middot; Open Source</div>
+    </section>
   </main>
 
   <footer class="container footer">
-    <span>MIT / Open Source &middot; <a href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">adel-hadadi/sqlcheck</a></span>
-    <span><a href="https://github.com/adel-hadadi/sqlcheck/releases" target="_blank" rel="noopener">Releases</a> &middot; <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">Benchmark Suite</a></span>
+    <span>sqlcheck &middot; Compile-time SQL &amp; performance linter for Go</span>
+    <div class="footer-links">
+      <a href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/adel-hadadi/sqlcheck/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">Benchmark Suite</a>
+      <a href="#usage">Quick Start</a>
+    </div>
   </footer>
 
   <script>
-    const copyBtn = document.getElementById("copy-btn");
-    const installText = document.getElementById("install-text").textContent;
-    copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(installText);
-        copyBtn.textContent = "Copied!";
-        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
-      } catch (_) {
-        copyBtn.textContent = "Select & Copy";
-      }
-    });
-
-    const tabBtns = document.querySelectorAll(".tab-btn");
-    const imgs = document.querySelectorAll(".visual-frame img");
-    tabBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        tabBtns.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        imgs.forEach((img) => img.classList.toggle("hidden", img.id !== btn.dataset.target));
+    // Copy buttons for CLI commands and SQL fixes
+    document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+      const labelEl = btn.querySelector("span");
+      const defaultLabel = btn.dataset.copyLabel || (labelEl ? labelEl.textContent : "");
+      btn.addEventListener("click", async () => {
+        const target = document.getElementById(btn.dataset.copyTarget);
+        if (!target) return;
+        try {
+          await navigator.clipboard.writeText(target.textContent.trim());
+          btn.classList.add("copied");
+          if (labelEl) labelEl.textContent = "Copied!";
+          setTimeout(() => {
+            btn.classList.remove("copied");
+            if (labelEl) labelEl.textContent = defaultLabel;
+          }, 1500);
+        } catch (_) {
+          if (labelEl) labelEl.textContent = "Copy failed";
+        }
       });
     });
 
-    (async function loadGitHubStars() {
-      const el = document.getElementById("gh-stars");
-      const cacheKey = "sqlcheck_gh_stars_v1";
+    // Centerpiece tabs
+    const showcaseTabs = document.querySelectorAll(".showcase-tab");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    showcaseTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        showcaseTabs.forEach((t) => {
+          t.classList.remove("active");
+          t.setAttribute("aria-selected", "false");
+        });
+        tabPanels.forEach((p) => p.classList.remove("active"));
+        tab.classList.add("active");
+        tab.setAttribute("aria-selected", "true");
+        const panel = document.getElementById(tab.dataset.panel);
+        if (panel) panel.classList.add("active");
+      });
+    });
+
+    // EXPLAIN drawer toggle
+    const explainBtn = document.getElementById("toggle-explain-btn");
+    const explainDrawer = document.getElementById("explain-drawer");
+    if (explainBtn && explainDrawer) {
+      explainBtn.addEventListener("click", () => {
+        const isHidden = explainDrawer.hidden;
+        explainDrawer.hidden = !isHidden;
+        explainBtn.setAttribute("aria-expanded", String(isHidden));
+      });
+    }
+
+    // Query Optimizer interactive rules
+    const optimizerRules = {
+      index: {
+        title: "Missing Index Detection (pg_index prefix rules)",
+        desc: "Aggregates WHERE, JOIN, and ORDER BY column predicates across a package and inspects PostgreSQL pg_index metadata to suggest missing indexes ranked by frequency.",
+        code: `rows, err := db.QueryContext(ctx,
+  "SELECT id, title FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20",
+  customerID,
+)`,
+        diag: "perf: column orders.customer_id is used 3 time(s) without an index (WHERE: 2, JOIN: 1, ORDER BY: 0); consider: CREATE INDEX idx_orders_customer_id ON orders (customer_id)",
+        isError: false
+      },
+      antipattern: {
+        title: "SQL Anti-Pattern & Unbounded Query Checks",
+        desc: "Catches SELECT *, leading-wildcard LIKE '%...' patterns that defeat B-tree indexes, non-sargable functions/casts on indexed columns, and SELECT queries without LIMIT.",
+        code: `rows, err := db.QueryContext(ctx,
+  "SELECT * FROM users WHERE email LIKE '%@example.com'",
+)`,
+        diag: "perf: avoid SELECT * — specify required columns explicitly to reduce I/O and enable index-only scans\nperf: leading wildcard pattern \"%@example.com\" prevents B-tree index usage; consider pg_trgm (GIN/GiST) or full-text search\nperf: SELECT query without LIMIT may return unbounded rows; consider adding LIMIT or keyset pagination",
+        isError: false
+      },
+      types: {
+        title: "PostgreSQL Column Type Audits",
+        desc: "Inspects schema metadata for referenced tables and warns on suboptimal PostgreSQL column types such as varchar(n)/char(n), timestamp without time zone, json, money, double precision, and int4 primary keys.",
+        code: `_, err := db.ExecContext(ctx,
+  "UPDATE products SET price = $1 WHERE id = $2",
+  price, id,
+)`,
+        diag: "perf: column products.price uses type double precision; consider NUMERIC instead\nperf: column products.created_at uses type timestamp; consider timestamptz instead",
+        isError: false
+      },
+      schema: {
+        title: "Compile-Time Schema & Parameter Count Validation",
+        desc: "Uses PostgreSQL PREPARE on constant database/sql queries to detect invalid SQL syntax, unknown tables or columns, and mismatched $1..$N Go argument counts.",
+        code: `_ = db.QueryRowContext(ctx,
+  "SELECT id, name FROM users WHERE id = $1 AND status = $2",
+  userID,
+)`,
+        diag: "query expects 2 arguments, got 1\ninvalid SQL: pq: relation \"usrs\" does not exist",
+        isError: true
+      }
+    };
+
+    const ruleBtns = document.querySelectorAll(".rule-btn");
+    const ruleDetailBox = document.getElementById("rule-detail-box");
+    function renderRule(key) {
+      const rule = optimizerRules[key];
+      if (!rule || !ruleDetailBox) return;
+      ruleDetailBox.innerHTML = "";
+
+      const title = document.createElement("div");
+      title.className = "insight-title";
+      title.textContent = rule.title;
+
+      const desc = document.createElement("p");
+      desc.className = "insight-desc";
+      desc.textContent = rule.desc;
+
+      const pre = document.createElement("pre");
+      pre.className = "rule-code-block";
+      pre.textContent = rule.code;
+
+      const diag = document.createElement("div");
+      diag.className = "rule-diag-box" + (rule.isError ? " is-err" : "");
+      diag.textContent = rule.diag;
+      diag.style.whiteSpace = "pre-wrap";
+
+      ruleDetailBox.append(title, desc, pre, diag);
+    }
+
+    renderRule("index");
+    ruleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ruleBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderRule(btn.dataset.rule);
+      });
+    });
+
+    // GitHub stars + latest release badge (cached in sessionStorage)
+    (async function loadGitHubMeta() {
+      const starEl = document.getElementById("gh-stars");
+      const verEl = document.getElementById("gh-version");
+      const cacheKey = "sqlcheck_gh_meta_v1";
       const ttlMs = 5 * 60 * 1000;
-      const showStars = (n) => {
-        el.textContent = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
-        el.hidden = false;
+
+      const render = (stars, tag) => {
+        if (typeof stars === "number" && starEl) {
+          starEl.textContent = stars >= 1000 ? (stars / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(stars);
+          starEl.hidden = false;
+        }
+        if (typeof tag === "string" && tag && verEl) {
+          verEl.textContent = tag;
+        }
       };
+
       try {
         const cached = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
-        if (cached && typeof cached.count === "number" && Date.now() - cached.ts < ttlMs) {
-          showStars(cached.count);
+        if (cached && Date.now() - cached.ts < ttlMs) {
+          render(cached.stars, cached.tag);
           return;
         }
-        const res = await fetch("https://api.github.com/repos/adel-hadadi/sqlcheck", {
-          headers: { Accept: "application/vnd.github+json" }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (typeof data.stargazers_count === "number") {
-          sessionStorage.setItem(cacheKey, JSON.stringify({ count: data.stargazers_count, ts: Date.now() }));
-          showStars(data.stargazers_count);
+
+        const [repoRes, relRes] = await Promise.all([
+          fetch("https://api.github.com/repos/adel-hadadi/sqlcheck", {
+            headers: { Accept: "application/vnd.github+json" }
+          }),
+          fetch("https://api.github.com/repos/adel-hadadi/sqlcheck/releases/latest", {
+            headers: { Accept: "application/vnd.github+json" }
+          })
+        ]);
+
+        let stars = null;
+        let tag = null;
+        if (repoRes.ok) {
+          const repoData = await repoRes.json();
+          if (typeof repoData.stargazers_count === "number") stars = repoData.stargazers_count;
+        }
+        if (relRes.ok) {
+          const relData = await relRes.json();
+          if (typeof relData.tag_name === "string") tag = relData.tag_name;
+        }
+        if (stars !== null || tag !== null) {
+          sessionStorage.setItem(cacheKey, JSON.stringify({ stars, tag, ts: Date.now() }));
+          render(stars, tag);
         }
       } catch (_) {}
     })();

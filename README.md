@@ -188,12 +188,6 @@ To measure the real-world impact of fixing issues flagged by `sqlcheck --perform
 
 ![sqlcheck --performance PostgreSQL Time-Series Impact](docs/performance-impact.png)
 
-### Live Prometheus & Grafana Time-Series Benchmark
-
-The standalone benchmark repository ([`sqlcheck_example`](https://github.com/adel-hadadi/sqlcheck_example)) includes a concurrent side-by-side (`Before` vs. `After`) Prometheus exporter (`cmd/livebench`) and a pre-provisioned Prometheus + Grafana Compose stack (`docker compose up -d prometheus grafana` + `make live-bench`, open `http://localhost:3000`).
-
-![Live Grafana Dashboard — Before vs. After](docs/Screenshot%20From%202026-12-07%2015-58-47.png)
-
 ### Overall Impact
 
 | Metric | Baseline (Before) | Optimized (After) | Improvement |
