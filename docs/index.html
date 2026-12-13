@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>sqlcheck — Compile-Time SQL &amp; Performance Linter for Go</title>
-  <meta name="description" content="Validate constant database/sql queries against PostgreSQL at build time in Go. Catch syntax errors, missing indexes, suboptimal column types, and costly EXPLAIN plans.">
+  <title>sqlcheck — Compile-Time SQL Linter for Go</title>
+  <meta name="description" content="Catch invalid SQL in Go at build time. A go/analysis linter that validates constant database/sql queries and parameter counts against PostgreSQL, with optional --performance checks.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b11'/%3E%3Cpath d='M9 12c0-2 3.1-3.5 7-3.5s7 1.5 7 3.5v8c0 2-3.1 3.5-7 3.5s-7-1.5-7-3.5v-8Z' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Cpath d='M9 12c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5' fill='none' stroke='%232dd4bf' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -24,13 +24,13 @@
           </span>
           <span>sqlcheck</span>
         </a>
-        <span class="version-pill" id="gh-version">v0.2.0</span>
+        <span class="version-pill" id="gh-version">v0.3.0</span>
       </div>
 
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#features">Features</a>
         <a href="#analyzer">Analyzer</a>
-        <a href="#benchmark">Benchmarks</a>
+        <a href="#performance-hints">Performance Hints</a>
         <a href="#usage">Usage</a>
       </nav>
 
@@ -51,16 +51,16 @@
     <section class="hero">
       <div class="eyebrow">
         <span class="eyebrow-spark" aria-hidden="true">&#10022;</span>
-        <span>Go Static Analysis &middot; --performance Analyzer &middot; PostgreSQL</span>
+        <span>Go Static Analysis &middot; Pure Go &middot; PostgreSQL</span>
       </div>
 
       <h1>
         <span class="hero-accent">Static SQL analysis</span> for Go.<br>
-        Catch slow queries at build time.
+        Catch invalid SQL at build time.
       </h1>
 
       <p class="hero-sub">
-        <code>sqlcheck</code> is a <code>go/analysis</code> linter that validates constant <code>database/sql</code> queries against your PostgreSQL schema—and with <code>--performance</code>, flags missing indexes, suboptimal column types, anti-patterns, and costly <code>EXPLAIN</code> plans.
+        <code>sqlcheck</code> is a <code>go/analysis</code> linter that validates constant <code>database/sql</code> queries against your PostgreSQL schema—catching SQL syntax errors, missing tables or columns, and mismatched <code>$1..$N</code> parameter counts before code ships. Optionally pass <code>--performance</code> for query &amp; index hints.
       </p>
 
       <div class="install-bar">
@@ -76,7 +76,7 @@
           </button>
         </div>
         <a class="btn btn-cyan" href="#usage">Install CLI</a>
-        <a class="btn" href="#benchmark">View Benchmarks</a>
+        <a class="btn" href="#performance-hints">Performance Hints</a>
       </div>
 
       <div class="compat-strip" aria-label="Supported ecosystem">
@@ -98,7 +98,7 @@
               <rect x="3" y="4" width="18" height="14" rx="2"></rect>
               <path d="M8 20h8"></path>
             </svg>
-            <span>Code Analyzer</span>
+            <span>SQL &amp; Param Validator</span>
           </button>
           <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-panel="panel-optimizer">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -111,40 +111,42 @@
               <path d="M2 12h4"></path>
               <path d="m4.9 4.9 2.9 2.9"></path>
             </svg>
-            <span>Query Optimizer</span>
+            <span>--performance Explorer</span>
           </button>
           <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-panel="panel-benchmarks">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
-            <span>Performance Benchmarks</span>
+            <span>Benchmark Case Study</span>
           </button>
         </div>
 
-        <!-- Panel 1: Code Analyzer Split Pane -->
+        <!-- Panel 1: Default Invalid SQL & Parameter Validation -->
         <div id="panel-analyzer" class="tab-panel active" role="tabpanel">
           <div class="split-pane">
             <div class="editor-pane">
               <div class="editor-bar">
                 <div class="file-tab">
                   <span class="go-badge">GO</span>
-                  <span>internal/catalog/repo.go</span>
+                  <span>internal/repo/users.go</span>
                 </div>
-                <span class="editor-mode-tag">--performance</span>
+                <span class="editor-mode-tag">sqlcheck ./...</span>
               </div>
               <div class="code-body">
-<div class="code-line"><span class="tok-kw">func</span> (r *<span class="tok-type">Repo</span>) <span class="tok-fn">FindProduct</span>(ctx <span class="tok-type">context.Context</span>,</div>
-<div class="code-line">  sku <span class="tok-type">string</span>) (*<span class="tok-type">Product</span>, <span class="tok-type">error</span>) {</div>
-                <div class="code-highlight">
-<div class="code-line">  <span class="tok-cmt">// &#9888; [sqlcheck] perf: missing index on products.sku</span></div>
-<div class="code-line">  query := <span class="tok-str">`SELECT id, sku, name, price FROM products</span></div>
-<div class="code-line"><span class="tok-str">            WHERE LOWER(sku) = LOWER($1)`</span></div>
-                  <div class="inline-diag">
-                    <span>&#9888;</span>
-                    <span>perf: missing index on products.sku &middot; non-sargable LOWER(sku)</span>
+<div class="code-line"><span class="tok-kw">func</span> (r *<span class="tok-type">UserRepo</span>) <span class="tok-fn">GetActive</span>(ctx <span class="tok-type">context.Context</span>,</div>
+<div class="code-line">  id <span class="tok-type">int64</span>) (*<span class="tok-type">User</span>, <span class="tok-type">error</span>) {</div>
+                <div class="code-highlight-err">
+<div class="code-line">  <span class="tok-cmt-err">// &#10006; [sqlcheck] invalid table + missing Go argument</span></div>
+<div class="code-line">  row := r.db.<span class="tok-fn">QueryRowContext</span>(ctx,</div>
+<div class="code-line">    <span class="tok-str">`SELECT id, email FROM usrs</span></div>
+<div class="code-line"><span class="tok-str">     WHERE id = $1 AND active = $2`</span>,</div>
+<div class="code-line">    id,</div>
+<div class="code-line">  )</div>
+                  <div class="inline-diag is-err">
+                    <span>&#10006;</span>
+                    <span>invalid SQL: pq: relation "usrs" does not exist &middot; query expects 2 arguments, got 1</span>
                   </div>
                 </div>
-<div class="code-line">  row := r.db.<span class="tok-fn">QueryRowContext</span>(ctx, query, sku)</div>
 <div class="code-line">  <span class="tok-dim">...</span></div>
 <div class="code-line">}</div>
               </div>
@@ -152,20 +154,23 @@
 
             <div class="insight-pane">
               <div>
-                <div class="insight-title">sqlcheck suggestion &middot; Performance &amp; Index Hint</div>
-                <div class="speed-badge">
-                  <span>&#9889;</span>
-                  <span>42.8x Median P95 Speedup (Index Scan vs Seq Scan)</span>
+                <div class="insight-title">sqlcheck diagnostic &middot; Build-Time SQL Validation</div>
+                <div class="speed-badge is-err">
+                  <span>&#10006;</span>
+                  <span>Caught at Compile Time &middot; 2 Errors Prevented</span>
                 </div>
                 <p class="insight-desc">
-                  <code>products.sku</code> is queried without a matching index, and wrapping it in <code>LOWER(sku)</code> prevents standard B-tree index usage during PostgreSQL <code>EXPLAIN</code> planning.
+                  <code>sqlcheck</code> prepares constant queries directly against PostgreSQL using <code>PREPARE</code> and checks placeholder counts (<code>$1..$N</code>) against your Go arguments—without executing any query.
                 </p>
 
-                <div class="fix-label">Suggested Fix</div>
+                <div class="fix-label">Corrected Query &amp; Arguments</div>
                 <div class="fix-box">
-                  <pre id="fix-sql-code">CREATE INDEX idx_products_sku_lower
-  ON products (LOWER(sku));</pre>
-                  <button class="icon-copy-btn" type="button" data-copy-target="fix-sql-code" aria-label="Copy SQL fix">
+                  <pre id="fix-sql-code">row := r.db.QueryRowContext(ctx,
+  `SELECT id, email FROM users
+   WHERE id = $1 AND active = $2`,
+  id, true,
+)</pre>
+                  <button class="icon-copy-btn" type="button" data-copy-target="fix-sql-code" aria-label="Copy fixed Go code">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="9" y="9" width="13" height="13" rx="2"></rect>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -176,58 +181,58 @@
                 <div class="compare-grid">
                   <div>
                     <div class="compare-head">
-                      <span>Before</span>
-                      <span>68,854 pages</span>
+                      <span>Without sqlcheck</span>
+                      <span>Runtime</span>
                     </div>
                     <div class="bar-track"><div class="bar-fill-before"></div></div>
                     <div class="compare-metric">
                       <span class="status-dot dot-red" aria-hidden="true"></span>
-                      <span>Seq Scan (47 findings)</span>
+                      <span>Fails in production</span>
                     </div>
                   </div>
                   <div>
                     <div class="compare-head">
-                      <span>After</span>
-                      <span>2,988 pages</span>
+                      <span>With sqlcheck</span>
+                      <span>Build / CI</span>
                     </div>
                     <div class="bar-track"><div class="bar-fill-after"></div></div>
                     <div class="compare-metric">
                       <span class="status-dot dot-green" aria-hidden="true"></span>
-                      <span>Index Scan <span class="metric-fast">(42.8x faster)</span></span>
+                      <span>Flagged <span class="metric-fast">before merge</span></span>
                     </div>
                   </div>
                 </div>
 
                 <div id="explain-drawer" class="explain-drawer" hidden>
-                  <div class="explain-drawer-title">EXPLAIN (FORMAT JSON) &middot; Rolled-back Tx Plan</div>
-                  <div>Node Type: Seq Scan on products &middot; Plan Rows: 100000</div>
-                  <div>Filter: (lower((sku)::text) = lower($1))</div>
-                  <div>Finding: seq scan on unindexed column &middot; -95.7% 8KB buffers after index</div>
+                  <div class="explain-drawer-title">How Validation Works</div>
+                  <div>1. AST scan finds Query / QueryRow / Exec / Prepare (+ Context)</div>
+                  <div>2. Counts $1..$N placeholders vs Go variadic arguments</div>
+                  <div>3. Runs PostgreSQL PREPARE against your live schema (no rows touched)</div>
                 </div>
               </div>
 
               <div class="insight-actions">
-                <button class="btn btn-sm" type="button" data-copy-target="fix-sql-code" data-copy-label="Copy SQL Migration">
+                <button class="btn btn-sm" type="button" data-copy-target="fix-sql-code" data-copy-label="Copy Fixed Code">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="9" y="9" width="13" height="13" rx="2"></rect>
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                   </svg>
-                  <span>Copy SQL Migration</span>
+                  <span>Copy Fixed Code</span>
                 </button>
                 <button class="btn btn-sm" type="button" id="toggle-explain-btn" aria-expanded="false" aria-controls="explain-drawer">
-                  <span>&lt;&gt; View EXPLAIN Plan</span>
+                  <span>&lt;&gt; How It Works</span>
                 </button>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Panel 2: Interactive Query Optimizer Rules -->
+        <!-- Panel 2: Interactive --performance Rules Explorer -->
         <div id="panel-optimizer" class="tab-panel" role="tabpanel">
           <div class="optimizer-panel">
-            <div class="rule-list" role="tablist" aria-label="Optimizer rule examples">
+            <div class="rule-list" role="tablist" aria-label="Performance rule examples">
               <button class="rule-btn active" type="button" data-rule="index">
-                <span class="rule-btn-title">Missing Index Detection</span>
+                <span class="rule-btn-title">Missing Index Hints</span>
                 <span class="rule-btn-sub">pg_index prefix check</span>
               </button>
               <button class="rule-btn" type="button" data-rule="antipattern">
@@ -236,11 +241,11 @@
               </button>
               <button class="rule-btn" type="button" data-rule="types">
                 <span class="rule-btn-title">Column Type Audits</span>
-                <span class="rule-btn-sub">double precision, json, int4</span>
+                <span class="rule-btn-sub">varchar(n), json, int4</span>
               </button>
-              <button class="rule-btn" type="button" data-rule="schema">
-                <span class="rule-btn-title">Schema &amp; Param Checks</span>
-                <span class="rule-btn-sub">PREPARE + $1..$N counts</span>
+              <button class="rule-btn" type="button" data-rule="explain">
+                <span class="rule-btn-title">EXPLAIN Plan Checks</span>
+                <span class="rule-btn-sub">Seq Scan &amp; Sort cost</span>
               </button>
             </div>
             <div class="rule-detail" id="rule-detail-box"></div>
@@ -273,7 +278,7 @@
               </div>
             </div>
             <p class="section-sub" style="margin-top:16px">
-              Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after resolving all 47 <code>sqlcheck --performance</code> findings. <a href="#benchmark">Jump to full telemetry charts &darr;</a>
+              Case study measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after fixing all 47 opt-in <code>--performance</code> findings. <a href="#benchmark">Jump to chart &darr;</a>
             </p>
           </div>
         </div>
@@ -290,18 +295,8 @@
               <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path>
             </svg>
           </div>
-          <h3>Live Schema &amp; Params</h3>
-          <p>Prepares constant queries via PostgreSQL <code>PREPARE</code> to catch typos, missing tables/columns, and mismatched <code>$1..$N</code> argument counts.</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-            </svg>
-          </div>
-          <h3>Index &amp; EXPLAIN Hints</h3>
-          <p>Tracks <code>WHERE</code>, <code>JOIN</code>, and <code>ORDER BY</code> usage across packages, verifies <code>pg_index</code> prefixes, and inspects rolled-back <code>EXPLAIN</code> plans.</p>
+          <h3>Schema &amp; Syntax Checks</h3>
+          <p>Prepares constant queries on <code>*sql.DB</code>, <code>*sql.Tx</code>, <code>*sql.Conn</code>, and <code>*sql.Stmt</code> against PostgreSQL to catch typos and missing tables or columns.</p>
         </article>
 
         <article class="feature-card">
@@ -313,8 +308,8 @@
               <path d="M21 13v1a4 4 0 0 1-4 4H3"></path>
             </svg>
           </div>
-          <h3>Anti-Patterns &amp; Types</h3>
-          <p>Flags <code>SELECT *</code>, leading-wildcard <code>LIKE '%...'</code>, non-sargable calls, unbounded queries, and types like <code>varchar(n)</code>, <code>json</code>, and <code>money</code>.</p>
+          <h3>Parameter Count Checks</h3>
+          <p>Counts PostgreSQL <code>$1..$N</code> bind placeholders and verifies the exact number of arguments passed to <code>Query</code>, <code>QueryRow</code>, <code>Exec</code>, and <code>Prepare</code>.</p>
         </article>
 
         <article class="feature-card">
@@ -326,29 +321,176 @@
               <line x1="6" y1="9" x2="6" y2="21"></line>
             </svg>
           </div>
-          <h3>CI/CD &amp; go vet Native</h3>
-          <p>Pure Go with zero CGO dependencies. Run standalone, plug into <code>go vet -vettool</code>, or gate pull requests in GitHub Actions.</p>
+          <h3>Lazy DB &amp; go vet Native</h3>
+          <p>Pure Go with zero CGO. Resolves <code>DATABASE_URL</code> from env or parent <code>.env</code> files and only connects if the analyzed package actually contains SQL calls.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </div>
+          <h3>Opt-in --performance</h3>
+          <p>Optional mode that adds index suggestions, SQL anti-pattern warnings, column type audits, and rolled-back <code>EXPLAIN</code> plan analysis. <a href="#performance-hints" style="color:var(--cyan)">See all hints &rarr;</a></p>
         </article>
       </div>
 
-      <div class="cli-strip" aria-label="Example sqlcheck CLI run">
-        <pre><span class="t-cmd">$ DATABASE_URL="postgres://postgres:postgres@localhost:5432/app?sslmode=disable" sqlcheck --performance ./...</span>
-<span class="t-ok">&#10004;</span> <span class="t-dim">Connected to PostgreSQL &middot; analyzed constant database/sql queries</span>
+      <div class="cli-strip" aria-label="Example default sqlcheck CLI output">
+        <pre><span class="t-cmd">$ DATABASE_URL="postgres://postgres:postgres@localhost:5432/app?sslmode=disable" sqlcheck ./...</span>
+<span class="t-ok">&#10004;</span> <span class="t-dim">Validated constant database/sql queries against PostgreSQL schema</span>
 <span class="t-err">ERR </span> repo.go:24:23: invalid SQL: pq: relation "usrs" does not exist
+<span class="t-err">ERR </span> repo.go:28:18: invalid SQL: pq: column "phone_number" does not exist
 <span class="t-err">ERR </span> repo.go:31:12: query expects 3 arguments, got 2
-<span class="t-warn">PERF</span> catalog.go:99:35: perf: column products.sku is used 1 time(s) without an index (WHERE: 1, JOIN: 0, ORDER BY: 0)
-<span class="t-hint">     &#128161; Suggestion: CREATE INDEX idx_products_sku ON products (sku);</span>
-<span class="t-warn">PERF</span> catalog.go:24:38: perf: column products.price uses type double precision; consider NUMERIC instead
-<span class="t-pass">DONE</span> <span class="t-dim">2 schema/param errors, 2 performance suggestions</span></pre>
+<span class="t-pass">FAIL</span> <span class="t-dim">3 invalid SQL / parameter diagnostics caught before runtime</span></pre>
+      </div>
+    </section>
+
+    <section id="performance-hints" class="section section-divided">
+      <div>
+        <h2 class="section-title">Performance Hints Reference (<code>--performance</code>)</h2>
+        <p class="section-sub">
+          Alongside invalid SQL detection, passing <code>--performance</code> enables four categories of static and planner-backed optimization hints.
+        </p>
+        <div class="hints-meta-bar">
+          <span class="hints-flag-pill">sqlcheck --performance ./...</span>
+          <span class="hints-flag-pill">-min-index-uses=1</span>
+          <span class="hints-flag-pill">go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</span>
+        </div>
+      </div>
+
+      <div class="hints-grid">
+        <!-- 1. Missing Index Suggestions -->
+        <article class="hint-doc-card">
+          <div class="hint-doc-head">
+            <div class="hint-doc-title-wrap">
+              <span class="hint-doc-num">01</span>
+              <h3>Missing Index Suggestions</h3>
+            </div>
+            <span class="hint-doc-scope">package-wide</span>
+          </div>
+          <p class="hint-doc-desc">
+            Tracks columns referenced in <code>WHERE</code>, <code>JOIN ... ON</code>, and <code>ORDER BY</code> across every analyzed file in a package, then checks <code>pg_catalog.pg_index</code> to see whether an index already covers them.
+          </p>
+          <ul class="hint-list">
+            <li>Respects composite B-tree <strong>leftmost-prefix</strong> rules (a column at position 2+ does not satisfy a standalone lookup).</li>
+            <li>Recognizes <code>GIN</code> and <code>GiST</code> indexes on any included column; ignores partial indexes (<code>indpred IS NOT NULL</code>) when verifying full-table coverage.</li>
+            <li>Ranks unindexed columns by total usage count and emits a ready-to-run <code>CREATE INDEX</code> statement (configurable via <code>-min-index-uses</code>, default <code>1</code>).</li>
+          </ul>
+          <pre class="hint-sample">perf: column products.sku is used 3 time(s) without an index (WHERE: 2, JOIN: 1, ORDER BY: 0); consider: CREATE INDEX idx_products_sku ON products (sku)</pre>
+        </article>
+
+        <!-- 2. Query Anti-Patterns -->
+        <article class="hint-doc-card">
+          <div class="hint-doc-head">
+            <div class="hint-doc-title-wrap">
+              <span class="hint-doc-num">02</span>
+              <h3>Query Anti-Patterns</h3>
+            </div>
+            <span class="hint-doc-scope">per-query AST</span>
+          </div>
+          <p class="hint-doc-desc">
+            Parses each constant SQL query to catch common patterns that cause excess I/O, defeat indexes, or return unbounded result sets.
+          </p>
+          <ul class="hint-list">
+            <li><strong><code>SELECT *</code>:</strong> Warns to list explicit columns to cut network/heap I/O and enable PostgreSQL <code>Index Only Scan</code>.</li>
+            <li><strong>Leading-wildcard <code>LIKE '%...'</code> / <code>ILIKE '%...'</code>:</strong> Explains that B-tree indexes cannot accelerate prefix wildcards; suggests <code>pg_trgm</code> (<code>GIN</code>/<code>GiST</code>) or full-text search.</li>
+            <li><strong>Non-sargable predicates in <code>WHERE</code>:</strong> Flags functions or casts applied directly to columns (e.g. <code>LOWER(sku)</code>, <code>EXTRACT(...)</code>) and suggests an expression index or predicate rewrite.</li>
+            <li><strong>Unbounded <code>SELECT</code> without <code>LIMIT</code>:</strong> Flags <code>Query</code>/<code>QueryContext</code> reads lacking <code>LIMIT</code>, top-level aggregates, or unique/PK equality filters.</li>
+          </ul>
+          <pre class="hint-sample">perf: leading wildcard pattern "%@example.com" prevents B-tree index usage; consider pg_trgm (GIN/GiST) or full-text search</pre>
+        </article>
+
+        <!-- 3. Column Type Audits -->
+        <article class="hint-doc-card">
+          <div class="hint-doc-head">
+            <div class="hint-doc-title-wrap">
+              <span class="hint-doc-num">03</span>
+              <h3>PostgreSQL Column Type Audits</h3>
+            </div>
+            <span class="hint-doc-scope">referenced tables</span>
+          </div>
+          <p class="hint-doc-desc">
+            Inspects column definitions on every table touched by your queries and flags PostgreSQL types with known storage, precision, or scaling pitfalls.
+          </p>
+          <table class="type-table" aria-label="Column type recommendations">
+            <thead>
+              <tr>
+                <th>Flagged Type</th>
+                <th>Recommended</th>
+                <th>Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="type-bad">char(n)</code></td>
+                <td><code class="type-good">TEXT</code></td>
+                <td class="type-why">Avoids fixed-length space padding</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">varchar(n)</code></td>
+                <td><code class="type-good">TEXT</code></td>
+                <td class="type-why">Same storage without <code>ALTER TABLE</code> rewrites</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">timestamp</code></td>
+                <td><code class="type-good">TIMESTAMPTZ</code></td>
+                <td class="type-why">Eliminates timezone ambiguity</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">json</code></td>
+                <td><code class="type-good">JSONB</code></td>
+                <td class="type-why">Faster ops &amp; <code>GIN</code> indexing</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">money</code></td>
+                <td><code class="type-good">NUMERIC(p, s)</code></td>
+                <td class="type-why">Avoids locale-dependent precision issues</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">float4/8</code> (monetary)</td>
+                <td><code class="type-good">NUMERIC</code></td>
+                <td class="type-why">Prevents floating-point rounding on price/amount/total/etc.</td>
+              </tr>
+              <tr>
+                <td><code class="type-bad">int4</code> PK <code>id</code></td>
+                <td><code class="type-good">BIGINT</code></td>
+                <td class="type-why">Prevents 32-bit sequence exhaustion</td>
+              </tr>
+            </tbody>
+          </table>
+          <pre class="hint-sample">perf: column products.price uses type double precision; consider NUMERIC instead of double precision for monetary values to avoid floating-point rounding errors</pre>
+        </article>
+
+        <!-- 4. EXPLAIN Plan Analysis -->
+        <article class="hint-doc-card">
+          <div class="hint-doc-head">
+            <div class="hint-doc-title-wrap">
+              <span class="hint-doc-num">04</span>
+              <h3><code>EXPLAIN (FORMAT JSON)</code> Plan Analysis</h3>
+            </div>
+            <span class="hint-doc-scope">rolled-back tx</span>
+          </div>
+          <p class="hint-doc-desc">
+            Inspects PostgreSQL's real query planner output without executing the query. Statements run inside a rolled-back transaction (with <code>SET LOCAL plan_cache_mode = force_generic_plan</code> for parameterized queries).
+          </p>
+          <ul class="hint-list">
+            <li><strong>Unindexed <code>Seq Scan</code> filters:</strong> Flags sequential scans whose <code>Filter</code> references columns without a supporting leading index.</li>
+            <li><strong>Large <code>Seq Scan</code> nodes:</strong> Flags full or filtered sequential scans when estimated rows reach <code>&ge; 1,000</code>.</li>
+            <li><strong>Costly <code>Sort</code> operations:</strong> Flags <code>Sort</code> plan nodes when estimated rows reach <code>&ge; 500</code> or total cost reaches <code>&ge; 100</code>, recommending an index matching the sort key.</li>
+          </ul>
+          <pre class="hint-sample">perf: EXPLAIN Seq Scan on products with filter (lower((sku)::text) = lower($1)) (no supporting index)
+perf: EXPLAIN Sort on (created_at DESC) (estimated rows: 5000, cost: 412.5) — consider an index matching the sort order</pre>
+        </article>
       </div>
     </section>
 
     <section id="benchmark" class="section section-divided">
       <div class="section-head">
         <div>
-          <h2 class="section-title">Real PostgreSQL Benchmark Impact</h2>
+          <h2 class="section-title"><code>--performance</code> Case Study Impact</h2>
           <p class="section-sub">
-            Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after fixing all 47 findings.
+            Measured on <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">sqlcheck_example</a> (100k products, 200k reviews, 200k order items) after resolving all 47 opt-in <code>--performance</code> hints.
           </p>
         </div>
       </div>
@@ -383,7 +525,7 @@
 
     <section id="usage" class="section section-divided">
       <h2 class="section-title">Quick Start</h2>
-      <p class="section-sub">Run locally against your PostgreSQL database or add to GitHub Actions CI.</p>
+      <p class="section-sub">Validate SQL locally against your PostgreSQL database or wire into GitHub Actions CI.</p>
 
       <div class="grid-2">
         <div class="code-card">
@@ -393,14 +535,14 @@
               <span>Copy</span>
             </button>
           </div>
-          <pre><code id="cli-usage-code"># Default schema &amp; parameter validation
+          <pre><code id="cli-usage-code"># Default: catch invalid SQL &amp; parameter count mismatches
 DATABASE_URL="postgres://..." sqlcheck ./...
 
-# Include performance, index &amp; EXPLAIN checks
+# Optional: include performance, index &amp; EXPLAIN hints
 DATABASE_URL="postgres://..." sqlcheck --performance ./...
 
 # Run via go vet
-go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
+go vet -vettool=$(which sqlcheck) ./...</code></pre>
         </div>
 
         <div class="code-card">
@@ -414,7 +556,7 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
   env:
     DATABASE_URL: "postgres://postgres:password@localhost:5432/testdb?sslmode=disable"
   run: |
-    go run github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest --performance ./...</code></pre>
+    go run github.com/adel-hadadi/sqlcheck/cmd/sqlcheck@latest ./...</code></pre>
         </div>
       </div>
     </section>
@@ -431,17 +573,17 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
   </main>
 
   <footer class="container footer">
-    <span>sqlcheck &middot; Compile-time SQL &amp; performance linter for Go</span>
+    <span>sqlcheck &middot; Compile-time SQL linter for Go</span>
     <div class="footer-links">
       <a href="https://github.com/adel-hadadi/sqlcheck" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/adel-hadadi/sqlcheck/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/adel-hadadi/sqlcheck_example" target="_blank" rel="noopener">Benchmark Suite</a>
+      <a href="#performance-hints">Performance Hints</a>
       <a href="#usage">Quick Start</a>
     </div>
   </footer>
 
   <script>
-    // Copy buttons for CLI commands and SQL fixes
+    // Copy buttons for CLI commands and code fixes
     document.querySelectorAll("[data-copy-target]").forEach((btn) => {
       const labelEl = btn.querySelector("span");
       const defaultLabel = btn.dataset.copyLabel || (labelEl ? labelEl.textContent : "");
@@ -479,7 +621,7 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
       });
     });
 
-    // EXPLAIN drawer toggle
+    // How-it-works drawer toggle
     const explainBtn = document.getElementById("toggle-explain-btn");
     const explainDrawer = document.getElementById("explain-drawer");
     if (explainBtn && explainDrawer) {
@@ -490,7 +632,7 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
       });
     }
 
-    // Query Optimizer interactive rules
+    // --performance Explorer interactive rules
     const optimizerRules = {
       index: {
         title: "Missing Index Detection (pg_index prefix rules)",
@@ -513,23 +655,23 @@ go vet -vettool=$(which sqlcheck) -sqlcheck.performance ./...</code></pre>
       },
       types: {
         title: "PostgreSQL Column Type Audits",
-        desc: "Inspects schema metadata for referenced tables and warns on suboptimal PostgreSQL column types such as varchar(n)/char(n), timestamp without time zone, json, money, double precision, and int4 primary keys.",
+        desc: "Inspects schema metadata for referenced tables and warns on suboptimal PostgreSQL column types such as varchar(n)/char(n), timestamp without time zone, json, money, monetary float4/float8, and int4 primary keys.",
         code: `_, err := db.ExecContext(ctx,
   "UPDATE products SET price = $1 WHERE id = $2",
   price, id,
 )`,
-        diag: "perf: column products.price uses type double precision; consider NUMERIC instead\nperf: column products.created_at uses type timestamp; consider timestamptz instead",
+        diag: "perf: column products.price uses type double precision; consider NUMERIC instead of double precision for monetary values to avoid floating-point rounding errors\nperf: column products.created_at uses type timestamp; consider TIMESTAMPTZ instead of timestamp without time zone to avoid timezone ambiguity",
         isError: false
       },
-      schema: {
-        title: "Compile-Time Schema & Parameter Count Validation",
-        desc: "Uses PostgreSQL PREPARE on constant database/sql queries to detect invalid SQL syntax, unknown tables or columns, and mismatched $1..$N Go argument counts.",
-        code: `_ = db.QueryRowContext(ctx,
-  "SELECT id, name FROM users WHERE id = $1 AND status = $2",
-  userID,
+      explain: {
+        title: "EXPLAIN (FORMAT JSON) Plan Analysis",
+        desc: "Prepares and explains each query inside a rolled-back transaction (without executing it) to catch sequential scans on unindexed filters and costly Sort operations.",
+        code: `rows, err := db.QueryContext(ctx,
+  "SELECT id, sku FROM products WHERE LOWER(sku) = LOWER($1) ORDER BY created_at DESC LIMIT 20",
+  sku,
 )`,
-        diag: "query expects 2 arguments, got 1\ninvalid SQL: pq: relation \"usrs\" does not exist",
-        isError: true
+        diag: "perf: EXPLAIN Seq Scan on products with filter (lower((sku)::text) = lower($1)) (no supporting index)\nperf: EXPLAIN Sort on (created_at DESC) (estimated rows: 5000, cost: 412.5) — consider an index matching the sort order",
+        isError: false
       }
     };
 
